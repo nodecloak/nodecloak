@@ -16,9 +16,7 @@ for(const [platform,name] of Object.entries(names)) {
 }
 // User-facing notices only: no admin features, server internals or build/deployment details.
 const releaseNotes=[
-  "新增团队工作区，可邀请已注册的成员加入，为指定成员分配浏览器副本并设置有效期。 / Create team workspaces, invite existing accounts and assign browser profiles to selected members with an expiration date.",
-  "成员接受分配后可启动独立的配置快照。团队副本使用系统代理，不包含原副本的登录数据、代理设置或备注。 / Members can run independent configuration snapshots after accepting. Team profiles use the system proxy and exclude the original profile’s sign-in data, proxy settings and notes.",
-  "移除成员或退出团队会撤销对应的副本授权。正在运行的团队副本将在下一次授权检查时关闭。 / Removing a member or leaving a team revokes the corresponding grants. Running team profiles close at the next authorization check."
+  "修复 Windows 上从 NodeCloak 启动 Claude Code 时自定义时区不生效的问题。时区设置仅用于当前终端会话。 / Fixed custom time zones being ignored when launching Claude Code from NodeCloak on Windows. The time zone applies to the current terminal session."
 ];
 const manifest={version,notes:releaseNotes.map(note=>`- ${note}`).join('\n'),pub_date:new Date().toISOString(),platforms};
 fs.writeFileSync(path.join(directory,'latest.json'),JSON.stringify(manifest,null,2)+'\n');

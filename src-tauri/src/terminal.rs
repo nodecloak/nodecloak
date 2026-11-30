@@ -151,7 +151,7 @@ fn legacy_launcher_contents(tool: Tool, windows: bool) -> String {
     }
 }
 
-fn launcher_contents(tool: Tool, windows: bool) -> String {
+fn environment_launcher_contents(tool: Tool, windows: bool) -> String {
     let legacy = legacy_launcher_contents(tool, windows);
     if windows {
         legacy.replace("$env:TZ = 'Asia/Singapore'\r\n$env:LANG = 'en_US.UTF-8'\r\n$env:LC_ALL = 'en_US.UTF-8'\r\n", "")
@@ -160,6 +160,44 @@ fn launcher_contents(tool: Tool, windows: bool) -> String {
         legacy.replace("export TZ=Asia/Singapore\nexport LANG=en_US.UTF-8\nexport LC_ALL=en_US.UTF-8\n", "typeset -r NODECLOAK_TERMINAL_DIRECTORY=\"${1:-$HOME}\"\ntypeset -r NODECLOAK_TERMINAL_ENVFILE=\"${2:-}\"\nif [[ -n \"$NODECLOAK_TERMINAL_ENVFILE\" ]]; then\n  builtin source -- \"$NODECLOAK_TERMINAL_ENVFILE\" || { /bin/rm -f -- \"$NODECLOAK_TERMINAL_ENVFILE\"; exit 1; }\n  /bin/rm -f -- \"$NODECLOAK_TERMINAL_ENVFILE\"\nfi\n")
             .replace("cd -- \"${1:-$HOME}\"", "builtin cd -- \"$NODECLOAK_TERMINAL_DIRECTORY\"")
     }
+}
+
+fn launcher_contents(tool: Tool, windows: bool) -> String {
+    let contents = environment_launcher_contents(tool, windows);
+    if !windows || tool != Tool::Claude {
+        return contents;
+    }
+    // Claude Code's standalone runtime can ignore inherited TZ on startup.
+    // Its per-session settings apply TZ in the running process.
+    let start = r#"if ($null -eq $environment.PSObject.Properties['TZ']) {
+    & $cli.Source
+} else {
+    function global:claude {
+        $application = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $application) { throw 'Claude Code is not installed or not on PATH.' }
+        if (-not $env:TZ -or ($args -cmatch '^--settings(?:=|$)')) {
+            & $application.Source @args
+            return
+        }
+        $settings = @{ env = @{ TZ = $env:TZ } } | ConvertTo-Json -Compress
+        $settingsFile = [IO.Path]::GetTempFileName()
+        try {
+            [IO.File]::WriteAllText($settingsFile, $settings)
+            & $application.Source --settings $settingsFile @args
+        } finally {
+            Remove-Item -LiteralPath $settingsFile -ErrorAction SilentlyContinue
+        }
+    }
+    claude
+}
+"#;
+    contents.replace("& $cli.Source\r\n", &start.replace("\r\n", "\n").replace('\n', "\r\n"))
+}
+
+fn can_replace_launcher(previous: &str, current: &str, tool: Tool, windows: bool) -> bool {
+    previous == current
+        || previous == legacy_launcher_contents(tool, windows)
+        || (windows && tool == Tool::Claude && previous == environment_launcher_contents(tool, true))
 }
 
 fn working_directory(input: &str) -> Result<PathBuf, String> {
@@ -229,7 +267,7 @@ pub fn launch(
     crate::profiles::guard_tree(&path)?;
     if path.exists() {
         let previous = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        if previous != contents && previous != legacy_launcher_contents(tool, cfg!(windows)) {
+        if !can_replace_launcher(&previous, &contents, tool, cfg!(windows)) {
             return Err("这个终端启动器已被修改，未覆盖它。请移走自定义文件后重试。".into());
         }
     }
@@ -314,6 +352,17 @@ pub fn launch(
 mod tests {
     use super::*;
     #[test]
+    fn claude_timezone_upgrade_accepts_only_known_windows_launchers() {
+        let previous = environment_launcher_contents(Tool::Claude, true);
+        let current = launcher_contents(Tool::Claude, true);
+        assert_ne!(previous, current);
+        assert!(can_replace_launcher(&previous, &current, Tool::Claude, true));
+        assert!(can_replace_launcher(&current, &current, Tool::Claude, true));
+        let edited = format!("{previous}# personal commands\r\n");
+        assert!(!can_replace_launcher(&edited, &current, Tool::Claude, true));
+    }
+
+    #[test]
     fn launcher_uses_environment_payload_instead_of_fixed_region() {
         let windows = launcher_contents(Tool::Shell, true);
         assert!(windows.contains("NODECLOAK_TERMINAL_ENVIRONMENT"));
@@ -380,6 +429,82 @@ mod tests {
         );
         assert!(!text.contains("Write-Error :"));
     }
+    #[cfg(windows)]
+    #[test]
+    fn powershell_claude_applies_explicit_timezone_through_session_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join(".local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let temp = root.path().join("settings with spaces");
+        fs::create_dir(&temp).unwrap();
+        let fixture = concat!(
+            "@echo off\r\n",
+            "echo TZ=%TZ%\r\n",
+            "if \"%~1\"==\"--settings\" (\r\n",
+            "  echo SETTINGS=%~2\r\n",
+            "  type \"%~2\"\r\n",
+            "  echo.\r\n",
+            ")\r\n",
+            "exit /b 0\r\n",
+        );
+        fs::write(bin.join("claude.cmd"), fixture).unwrap();
+        for (mode, timezone) in [
+            (environment::Mode::Custom, "America/Los_Angeles"),
+            (environment::Mode::Custom, ""),
+            (environment::Mode::Inherit, "America/Los_Angeles"),
+        ] {
+            let config = environment::Environment {
+                mode,
+                timezone: timezone.into(),
+                ..Default::default()
+            };
+            let explicit = mode == environment::Mode::Custom && !timezone.is_empty();
+            let mut script = windows_command(&launcher_contents(Tool::Claude, true));
+            if explicit {
+                script.push_str("\r\nclaude");
+            }
+            let result = platform::command("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command"])
+                .arg(script)
+                .env("NODECLOAK_TERMINAL_DIRECTORY", root.path())
+                .env("USERPROFILE", root.path())
+                .env("APPDATA", root.path())
+                .env("TEMP", &temp)
+                .env("TMP", &temp)
+                .env("TZ", "Asia/Shanghai")
+                .env(
+                    "NODECLOAK_TERMINAL_ENVIRONMENT",
+                    serde_json::to_string(&config.overrides().unwrap()).unwrap(),
+                )
+                .output()
+                .unwrap();
+            let output = String::from_utf8_lossy(&result.stdout);
+            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+            if explicit {
+                assert!(output.contains("TZ=America/Los_Angeles"), "{output}");
+                let settings: Vec<_> = output.lines()
+                    .filter_map(|line| line.strip_prefix("SETTINGS="))
+                    .collect();
+                assert_eq!(settings.len(), 2, "{output}");
+                assert_ne!(settings[0], settings[1]);
+                for file in settings {
+                    assert!(!Path::new(file).exists(), "session settings survived exit");
+                }
+                let payloads: Vec<_> = output.lines().filter(|line| line.starts_with('{')).collect();
+                assert_eq!(payloads.len(), 2);
+                for payload in payloads {
+                    assert_eq!(
+                        serde_json::from_str::<serde_json::Value>(payload).unwrap(),
+                        serde_json::json!({"env": {"TZ": timezone}}),
+                    );
+                }
+            } else {
+                assert!(output.contains("TZ=Asia/Shanghai"), "{output}");
+                assert!(!output.contains("SETTINGS="), "{output}");
+            }
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn powershell_custom_environment_is_literal_and_inherit_does_not_override() {
