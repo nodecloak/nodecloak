@@ -8,6 +8,21 @@
 4. 在目标应用中重新连接，再查看「连接与诊断」。这里显示实际匹配到的程序、目标地址和代理节点；「检测节点」只检测节点连通性。
 5. 点击「停止应用代理」释放本次创建的网络接口和路由。修改节点或规则前先停止。退出 NodeCloak 或安装应用内更新时也会停止应用代理；只关闭主窗口会继续在后台运行。
 
+## macOS 权限与其他代理工具
+
+macOS 应用代理当前使用一次性的受保护 LaunchDaemon 和临时 TUN 接口。每次点击「开启应用代理」都会创建新的系统级代理会话，因此 macOS 可能再次要求管理员授权。停止应用代理或网络连接发生变化后，本次会话会被释放；NodeCloak 不会把该辅助进程作为常驻系统服务安装。
+
+如果同时运行 Proxifier，请把 `sing-box` 和 NodeCloak 的应用代理辅助进程设为 Direct，并关闭 Proxifier 的 **Handle direct connections**。Proxifier 自己的默认代理规则不要匹配这些进程。否则 Proxifier 可能再次捕获 NodeCloak 内置的 `sing-box` 出站连接，形成代理回环并显示 infinite connection loop 警告。
+
+推荐的 Proxifier 规则顺序如下：
+
+1. `sing-box` → **Direct**
+2. NodeCloak 的应用代理辅助进程 `nodecloak` → **Direct**
+3. 需要通过 Proxifier 的普通应用 → 对应代理
+4. 默认规则
+
+NodeCloak 的应用代理节点可以继续使用本机 FlClash 的 SOCKS5 或 HTTP 端口。此时由 NodeCloak 选择哪些应用进入 TUN，由 FlClash 提供上游出口，Proxifier 不应再次接管 NodeCloak 和 FlClash 的核心进程。
+
 可选的「前置代理」支持本机或软路由的 HTTP、HTTPS、SOCKS5 地址。连接顺序为「应用 → 前置代理 → 指定节点 → 目标」。Hysteria2 使用 UDP，前置代理需要支持 UDP 的 SOCKS5。
 
 前置代理按节点单独保存。先停止应用代理，点击节点右侧「编辑」，开启「前置代理」开关，选择实际监听协议并填写地址和端口后保存。已配置的节点也可以直接通过节点卡片上的开关启用或关闭。关闭后保留地址和协议，「检测节点」与实际连接都会跳过前置代理；重新开启即可复用。新节点默认关闭，已有前置配置保留启用状态。目前前置代理仅支持不带用户名密码的地址；节点本身可以使用用户名密码认证。
