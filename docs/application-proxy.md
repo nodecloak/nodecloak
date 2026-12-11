@@ -10,7 +10,7 @@
 
 ## macOS 权限与其他代理工具
 
-macOS 应用代理当前使用一次性的受保护 LaunchDaemon 和临时 TUN 接口。每次点击「开启应用代理」都会创建新的系统级代理会话，因此 macOS 可能再次要求管理员授权。停止应用代理或网络连接发生变化后，本次会话会被释放；NodeCloak 不会把该辅助进程作为常驻系统服务安装。
+macOS 14 及以上的正式版首次开启应用代理时，请在「系统设置 → 通用 → 登录项与扩展」允许 NodeCloak 的后台活动，再回到应用点击「开启应用代理」。授权由 macOS 保存，之后开启和停止应用代理无需反复输入管理员密码。停止代理会释放当次的网络接口和路由。撤销后台活动授权后，需要重新允许才能再次开启。较旧的 macOS 系统仍在开启时请求管理员授权。
 
 如果同时运行 Proxifier，请把 `sing-box` 和 NodeCloak 的应用代理辅助进程设为 Direct，并关闭 Proxifier 的 **Handle direct connections**。Proxifier 自己的默认代理规则不要匹配这些进程。否则 Proxifier 可能再次捕获 NodeCloak 内置的 `sing-box` 出站连接，形成代理回环并显示 infinite connection loop 警告。
 

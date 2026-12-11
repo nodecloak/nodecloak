@@ -68,11 +68,11 @@ export default function ApplicationProxy(){
  const status=phase==='running'?'已开启':phase==='starting'?'正在启动':phase==='stopping'?'正在停止':view?.runtime.protectionActive?'已阻止直连':view?.runtime.needsCleanup?'等待释放网络接口':'未开启';
  return <section className="application-proxy" aria-label={t('应用代理')}>
   <div className="ap-hero"><div className="ap-hero-icon"><Network size={25}/></div><div className="ap-hero-copy"><span className="eyebrow">YOUR APPS. YOUR ROUTES.</span><h2>{t('每个应用，独立连接。')}</h2><p>{t('为应用指定代理节点，其他应用保持直连。浏览器副本继续使用原来的代理配置。')}</p></div><div className="ap-control"><span className={`ap-state ${phase==='running'?'is-running':''}`}><i/>{t(status)}</span><button className={`button ${running?'secondary':'primary'}`} disabled={!!pending||!supported||!view} onClick={()=>void action(running?'stop':'start')}>
-   {pending==='start'||pending==='stop'?<LoaderCircle size={16} className="spin"/>:<Power size={16}/>}{t(pending==='start'?'正在请求授权并启动':pending==='stop'?'正在停止':running?'停止应用代理':'开启应用代理')}
+   {pending==='start'||pending==='stop'?<LoaderCircle size={16} className="spin"/>:<Power size={16}/>}{t(pending==='start'?'正在启动':pending==='stop'?'正在停止':running?'停止应用代理':'开启应用代理')}
   </button>{pending==='start'&&<button className="ap-link" onClick={()=>void action('stop')}>{t('取消启动')}</button>}</div></div>
   {!supported&&<div className="ap-notice" role="status">{t('应用代理支持 Windows 和 macOS。当前系统仍可使用浏览器副本代理。')}</div>}
   {view?.simulation&&<div className="ap-notice">{t('交互演示，不会修改电脑网络。')}</div>}
-  {supported&&<div className="ap-consent"><ShieldCheck size={17}/><p>{t(view?.platform==='macos'?'开启时将请求 macOS 管理员授权，并临时创建 TUN 网络接口。停止后释放该接口及对应路由；系统 DNS 和 HTTP 代理设置保持不变。':'开启时将请求 Windows 管理员授权，并临时创建 TUN 网络接口。停止后释放该接口及对应路由；系统 DNS 和 HTTP 代理设置保持不变。')}{' '}{t('切换路由可能短暂重连。应用自身的代理设置和本机回环连接不会被覆盖。')}</p></div>}
+  {supported&&<div className="ap-consent"><ShieldCheck size={17}/><p>{t(view?.platform==='macos'?'macOS 14 及以上的正式版只需首次在系统设置中授权。停止应用代理会释放临时 TUN 接口及其路由。':'开启时将请求 Windows 管理员授权，并临时创建 TUN 网络接口。停止后释放该接口及对应路由；系统 DNS 和 HTTP 代理设置保持不变。')}{' '}{t('切换路由可能短暂重连。应用自身的代理设置和本机回环连接不会被覆盖。')}</p></div>}
   {view?.platform==='windows'&&<p className="ap-footnote">{t('断线保护：代理故障时阻止指定应用直连；无法识别所属程序的连接也会阻断。主动停止应用代理后恢复普通网络。')}</p>}
   {(error||view?.runtime.error)&&(error||view?.runtime.error)!==dismissed&&<div className="ap-error" role="alert">{t(error||view?.runtime.error)}<button type="button" aria-label={t('关闭提示')} onClick={()=>{setDismissed(error||view?.runtime.error||null);setError('');}}><X size={15}/></button></div>}
   {!view&&!error&&<p role="status" className="ap-loading"><LoaderCircle size={15} className="spin"/>{t('正在读取应用代理设置')}</p>}

@@ -1,4 +1,4 @@
-use super::identity;
+use super::{identity, service};
 use crate::app_proxy::{
     ipc::{self, Hello},
     macos_support,
@@ -15,23 +15,32 @@ use std::{
     time::{Duration, Instant},
 };
 pub type Server = tokio::net::UnixStream;
+enum Launcher {
+    Transient(Mutex<Child>, Arc<Mutex<String>>),
+    Registered(std::os::unix::net::UnixStream),
+}
 pub struct Handle {
-    child: Mutex<Child>,
+    launcher: Launcher,
     shutdown: Mutex<Option<std::os::unix::net::UnixStream>>,
-    error: Arc<Mutex<String>>,
     pub pid: u32,
+    #[cfg(test)]
     pub label: String,
 }
 impl Handle {
     #[cfg(test)]
     pub fn launcher_pid(&self) -> u32 {
-        self.child.lock().unwrap().id()
+        match &self.launcher {
+            Launcher::Transient(child, _) => child.lock().unwrap().id(),
+            Launcher::Registered(_) => self.pid,
+        }
     }
     pub fn alive(&self) -> bool {
-        let running = self
-            .child
-            .lock()
-            .is_ok_and(|mut c| matches!(c.try_wait(), Ok(None)));
+        let running = match &self.launcher {
+            Launcher::Transient(child, _) => child
+                .lock()
+                .is_ok_and(|mut c| matches!(c.try_wait(), Ok(None))),
+            Launcher::Registered(stream) => service::session_open(stream),
+        };
         if !running {
             self.close_control();
         }
@@ -64,7 +73,10 @@ impl Handle {
         Ok(())
     }
     fn failure(&self) -> String {
-        let error = self.error.lock().map(|s| s.clone()).unwrap_or_default();
+        let Launcher::Transient(_, error) = &self.launcher else {
+            return "macOS 应用代理服务已结束会话，请重新开启应用代理".into();
+        };
+        let error = error.lock().map(|s| s.clone()).unwrap_or_default();
         if error.contains("-128") || error.contains("User canceled") {
             "已取消 macOS 管理员授权，应用代理保持关闭".into()
         } else {
@@ -78,11 +90,13 @@ impl Handle {
 impl Drop for Handle {
     fn drop(&mut self) {
         self.close_control();
-        if let Ok(child) = self.child.get_mut() {
-            if matches!(child.try_wait(), Ok(None)) {
-                let _ = child.kill();
+        if let Launcher::Transient(child, _) = &mut self.launcher {
+            if let Ok(child) = child.get_mut() {
+                if matches!(child.try_wait(), Ok(None)) {
+                    let _ = child.kill();
+                }
+                let _ = child.wait();
             }
-            let _ = child.wait();
         }
     }
 }
@@ -147,10 +161,10 @@ fn launch(
         }
     });
     Ok(Handle {
-        child: Mutex::new(child),
+        launcher: Launcher::Transient(Mutex::new(child), error),
         shutdown: Mutex::new(None),
-        error,
         pid: 0,
+        #[cfg(test)]
         label: format!(
             "com.nodecloak.ap.{}",
             uuid::Uuid::parse_str(suffix).unwrap().simple()
@@ -166,11 +180,55 @@ pub async fn connect_helper_cancellable(
 ) -> Result<(Server, Handle), String> {
     let hash = identity::live_hash()?;
     let exe = std::env::current_exe().map_err(|_| "无法定位应用代理程序")?;
+    if service::available(&exe)? {
+        if cancel.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("应用代理启动已取消".into());
+        }
+        service::authorize()?;
+        return connect_registered(std::path::Path::new(service::SOCKET), &hash, cancel).await;
+    }
     let copy = exe.clone();
     let manifest = crate::app_proxy::runtime::prepare(cancel.clone(), move || {
         crate::app_proxy::macos_loader::inspect(&copy)
     })
     .await?;
+    let hash = hash.as_str();
+    connect(
+        hash,
+        cancel,
+        Duration::from_secs(120),
+        |suffix| async move { launch(&suffix, std::process::id(), hash, &exe, &manifest) },
+    )
+    .await
+}
+
+pub(super) async fn connect_registered(
+    path: &std::path::Path,
+    hash: &str,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+) -> Result<(Server, Handle), String> {
+    connect(hash, cancel, Duration::from_secs(12), |suffix| async move {
+        let stream = service::request_session(path, &suffix).await?;
+        Ok(Handle {
+            launcher: Launcher::Registered(stream),
+            shutdown: Mutex::new(None),
+            pid: 0,
+            #[cfg(test)]
+            label: String::new(),
+        })
+    })
+    .await
+}
+
+async fn connect<F>(
+    hash: &str,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    timeout: Duration,
+    start: impl FnOnce(String) -> F,
+) -> Result<(Server, Handle), String>
+where
+    F: std::future::Future<Output = Result<Handle, String>>,
+{
     if cancel.load(std::sync::atomic::Ordering::Acquire) {
         return Err("应用代理启动已取消".into());
     }
@@ -188,8 +246,8 @@ pub async fn connect_helper_cancellable(
         std::fs::Permissions::from_mode(0o600),
     )
     .map_err(|_| "无法保护应用代理通道")?;
-    let mut handle = launch(&suffix, std::process::id(), &hash, &exe, &manifest)?;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    let mut handle = start(suffix).await?;
+    let deadline = tokio::time::Instant::now() + timeout;
     let mut rejected_peer = None;
     let mut stream = loop {
         if !handle.alive() {
@@ -200,10 +258,10 @@ pub async fn connect_helper_cancellable(
             });
         }
         if tokio::time::Instant::now() >= deadline {
-            return Err("等待 macOS 管理员授权或控制通道超时".into());
+            return Err("等待 macOS 应用代理控制通道超时".into());
         }
         match tokio::time::timeout(Duration::from_millis(100), listener.accept()).await {
-            Ok(Ok((stream, _))) => match identity::peer(&stream, &hash, None, Some(0)) {
+            Ok(Ok((stream, _))) => match identity::peer(&stream, hash, None, Some(0)) {
                 Ok(peer) => {
                     handle.pid = peer.pid;
                     break stream;
@@ -243,7 +301,6 @@ pub async fn open_parent(suffix: &str, parent: u32) -> Result<(Server, identity:
     if unsafe { libc::geteuid() } != 0 {
         return Err("应用代理需要 macOS 管理员授权".into());
     }
-    super::security::directory()?;
     let dir = directory(suffix)?;
     let meta = std::fs::symlink_metadata(&dir).map_err(|_| "应用代理主程序已退出")?;
     if !meta.is_dir() || meta.mode() & 0o077 != 0 {

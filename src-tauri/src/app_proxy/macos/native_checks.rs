@@ -34,6 +34,53 @@ async fn root_entry() {
         .await
         .unwrap();
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Entry point for the disposable on-demand launchd service fixture"]
+async fn registered_root_service_entry() {
+    assert_eq!(unsafe { libc::geteuid() }, 0);
+    super::service::run().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires the disposable registered launchd job and a real utun"]
+async fn native_macos_registered_service_reuses_authorization_after_stop() {
+    let socket = std::path::PathBuf::from(std::env::var_os("NODECLOAK_TEST_SERVICE_SOCKET").unwrap());
+    let hash = super::identity::live_hash().unwrap();
+    let fixture = Fixture::start();
+    let before = stable();
+    let paths = [(
+        "Disposable fixture".to_owned(),
+        std::env::current_exe().unwrap().to_string_lossy().into_owned(),
+    )];
+    for cycle in 1..=2 {
+        let (mut pipe, helper) = transport::connect_registered(
+            &socket, &hash, std::sync::Arc::default(),
+        ).await.unwrap();
+        let req = request(&paths, fixture.port);
+        ipc::write_frame(&mut pipe, &req).await.unwrap();
+        let ready = tokio::time::timeout(Duration::from_secs(65), ipc::read_frame::<_, Reply>(&mut pipe))
+            .await.unwrap().unwrap();
+        let Reply::Ready { interface, luid } = ready else {
+            panic!("registered helper did not start: {}", serde_json::to_string(&ready).unwrap());
+        };
+        assert!(helper.alive());
+        assert_eq!(network::owned_luid(&interface).unwrap(), Some(luid));
+        ipc::write_frame(&mut pipe, &ipc::Control::Stop).await.unwrap();
+        assert!(matches!(
+            tokio::time::timeout(Duration::from_secs(12), ipc::read_frame::<_, Reply>(&mut pipe))
+                .await.unwrap().unwrap(),
+            Reply::Stopped
+        ));
+        assert!(tokio::task::spawn_blocking(move || helper.wait(12000)).await.unwrap());
+        assert!(network::released(&interface, luid).unwrap());
+        assert_eq!(stable(), before);
+        println!("Registered service cycle {cycle}: started and stopped with routes restored");
+        if cycle == 1 {
+            // The job remains registered while launchd lets the idle process exit.
+            tokio::time::sleep(Duration::from_secs(6)).await;
+        }
+    }
+}
 struct Session {
     pipe: transport::Server,
     helper: transport::Handle,
@@ -170,7 +217,7 @@ fn stable() -> serde_json::Value {
         .filter_map(|e| {
             e.file_name()
                 .to_str()
-                .filter(|n| n.starts_with("nodecloak-ap."))
+                .filter(|n| n.starts_with("nodecloak-ap.") || n.starts_with("nodecloak-ap-session."))
                 .map(str::to_owned)
         })
         .collect();

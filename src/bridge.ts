@@ -46,6 +46,25 @@ export async function openFirefoxDownload(): Promise<void> {
   if (native) return invoke('open_firefox_download');
   window.open('https://www.firefox.com/en-US/download/all/desktop-release/', '_blank', 'noopener,noreferrer');
 }
+export type ClaudeCleanupKind = 'debug' | 'statsCache';
+export interface ClaudeCleanupItem {
+  kind: ClaudeCleanupKind;
+  status: 'ready' | 'cleared' | 'missing' | 'skipped' | 'failed';
+  count: number;
+  detail?: string | null;
+}
+export interface ClaudeCleanupPreview { directory: string; items: ClaudeCleanupItem[] }
+export async function previewClaudeCleanup(): Promise<ClaudeCleanupPreview> {
+  if (native) return invoke('preview_claude_cleanup');
+  return {
+    directory: '~/.claude',
+    items: (['debug', 'statsCache'] as const).map(kind => ({kind, status: 'missing', count: 0})),
+  };
+}
+export async function cleanClaudeEnvironment(kinds: ClaudeCleanupKind[]): Promise<ClaudeCleanupItem[]> {
+  if (native) return invoke('clean_claude_environment', {kinds});
+  return [];
+}
 export interface FontItem { id: string; label: string; fileName: string; bytes: number }
 export interface FontCatalog { items: FontItem[]; protected: string[]; note: string }
 export interface FontOutcome { id: string; label: string; success: boolean; message: string }

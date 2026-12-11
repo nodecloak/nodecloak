@@ -58,3 +58,16 @@ test('a missing Linux updater signature blocks an otherwise complete release',t=
   fs.unlinkSync(path.join(root,`NodeCloak_${version}_linux_x64.AppImage.sig`));
   assert.throws(()=>verifyReleaseAssets(root,version),/signed updater bundles/);
 });
+test('the macOS app proxy service is socket-activated with a Developer ID spawn constraint', async () => {
+  const { servicePlist } = await import('./macos-proxy-service.mjs');
+  const plist = servicePlist('AB12CD34EF');
+  assert.match(plist, /<key>BundleProgram<\/key>\s*<string>Contents\/MacOS\/nodecloak<\/string>/);
+  assert.match(plist, /<string>--nodecloak-app-proxy-service<\/string>/);
+  assert.match(plist, /<key>SpawnConstraint<\/key>[\s\S]*?<key>team-identifier<\/key>\s*<string>AB12CD34EF<\/string>/);
+  assert.match(plist, /<key>signing-identifier<\/key>\s*<string>com\.nodecloak<\/string>/);
+  assert.match(plist, /<key>validation-category<\/key>\s*<integer>6<\/integer>/);
+  assert.match(plist, /<key>Control<\/key>[\s\S]*<string>\/private\/var\/run\/com\.nodecloak\.application-proxy\.sock<\/string>/);
+  assert.doesNotMatch(plist, /<key>(RunAtLoad|KeepAlive)<\/key>/);
+  assert.throws(() => servicePlist('invalid<id'), /Team ID/);
+  assert.match(fs.readFileSync(new URL('./build-desktop.mjs', import.meta.url), 'utf8'), /macos-proxy-service/);
+});

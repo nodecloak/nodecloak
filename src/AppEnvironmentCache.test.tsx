@@ -31,6 +31,21 @@ it('opens and refreshes repair history without running environment detection',as
  await click('浏览器副本');await click('修复记录');expect(bridge.scanEnvironment).not.toHaveBeenCalled();expect(bridge.getHistory).toHaveBeenCalledTimes(1);
  await click('刷新记录');expect(bridge.getHistory).toHaveBeenCalledTimes(2);expect(bridge.scanEnvironment).not.toHaveBeenCalled();
 });
+it('previews Claude Code cleanup and only clears the reviewed items after confirmation',async()=>{
+ const target={kind:'debug' as const,count:2,status:'ready' as const};
+ const preview=vi.spyOn(bridge,'previewClaudeCleanup').mockResolvedValue({directory:'C:/Users/demo/.claude',items:[target]});
+ const cleanup=vi.spyOn(bridge,'cleanClaudeEnvironment').mockResolvedValue([{...target,status:'cleared'}]);
+ await act(async()=>root.render(<LanguageProvider><App/></LanguageProvider>));await click('电脑环境');
+ expect(preview).not.toHaveBeenCalled();
+ await click('一键清理');
+ expect(host.querySelector('dialog[open]')?.textContent).toContain('C:/Users/demo/.claude');
+ expect(cleanup).not.toHaveBeenCalled();
+ await click('取消');expect(cleanup).not.toHaveBeenCalled();
+ await click('一键清理');await click('确认清理');
+ expect(cleanup).toHaveBeenCalledExactlyOnceWith(['debug']);
+ expect(host.querySelector('dialog[open]')?.textContent).toContain('已清理 2 个文件');
+ expect(bridge.scanEnvironment).not.toHaveBeenCalled();
+});
 it('keeps the last successful result visible when a manual recheck fails',async()=>{
  await act(async()=>root.render(<LanguageProvider><App/></LanguageProvider>));await click('电脑环境');await click('重新检测');
  vi.mocked(bridge.scanEnvironment).mockRejectedValueOnce(new Error('Offline check'));

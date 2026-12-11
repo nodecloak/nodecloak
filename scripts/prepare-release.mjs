@@ -16,7 +16,8 @@ for(const [platform,name] of Object.entries(names)) {
 }
 // User-facing notices only: no admin features, server internals or build/deployment details.
 const releaseNotes=[
-  "修复 Windows 上从 NodeCloak 启动 Claude Code 时自定义时区不生效的问题。时区设置仅用于当前终端会话。 / Fixed custom time zones being ignored when launching Claude Code from NodeCloak on Windows. The time zone applies to the current terminal session."
+  "电脑环境新增 Claude Code 一键清理。确认后清理调试日志和用量统计缓存，保留登录、设置和会话记录。 / Computer Environment can now clear Claude Code debug logs and its usage statistics cache after confirmation. Sign-in, settings and session history are kept.",
+  "macOS 14 及以上的应用代理只需首次在系统设置中授权，随后启动和停止无需重复输入管理员密码。 / On macOS 14 and later, approve Application Proxy once in System Settings to start and stop it without re-entering an administrator password."
 ];
 const manifest={version,notes:releaseNotes.map(note=>`- ${note}`).join('\n'),pub_date:new Date().toISOString(),platforms};
 fs.writeFileSync(path.join(directory,'latest.json'),JSON.stringify(manifest,null,2)+'\n');

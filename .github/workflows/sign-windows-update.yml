@@ -15,7 +15,7 @@ permissions:
 jobs:
   sign:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -30,12 +30,15 @@ jobs:
           VERSION: ${{ inputs.version }}
           EXPECTED_SHA256: ${{ inputs.sha256 }}
         run: node scripts/fetch-windows-signing-input.mjs
+      - name: Verify the publisher and timestamp of the Windows installer
+        shell: pwsh
+        run: ./scripts/verify-windows-authenticode.ps1 -Path signing-input/setup.exe
       - name: Create app update signature
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
           VERSION: ${{ inputs.version }}
-        run: node scripts/tauri.mjs signer sign --app-version "$VERSION" signing-input/setup.exe
+        run: node scripts/tauri.mjs signer sign --app-version "$env:VERSION" signing-input/setup.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-update-signature

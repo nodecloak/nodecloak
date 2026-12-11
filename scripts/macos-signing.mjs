@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {projectRoot, releaseVersion} from './release-utils.mjs';
 import {validateAppleTicket, stapleAppleTicket} from './apple-ticket.mjs';
+import {servicePlist, servicePlistName} from './macos-proxy-service.mjs';
 
 const stateFile = path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'nodecloak-macos-signing.json');
 function run(command, args, options = {}) {
@@ -73,6 +74,11 @@ async function finish() {
   const app = path.join(bundle, 'macos/NodeCloak.app');
   const dmg = path.join(bundle, `dmg/NodeCloak_${version}_${process.arch === 'arm64' ? 'aarch64' : 'x64'}.dmg`);
   const archive = `${app}.tar.gz`;
+  const daemon = path.join(app, 'Contents/Library/LaunchDaemons', servicePlistName);
+  if (fs.readFileSync(daemon, 'utf8') !== servicePlist(process.env.APPLE_TEAM_ID)) {
+    throw new Error('The signed bundle has an unexpected application proxy service');
+  }
+  run('plutil', ['-lint', daemon]);
   for (const file of [app, dmg]) {
     run('codesign', ['--verify', '--deep', '--strict', file]);
     const identity = run('codesign', ['--display', '--verbose=4', file]).stderr;

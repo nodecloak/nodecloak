@@ -17,8 +17,13 @@ pub fn run_app_proxy_helper(suffix:&str,parent:u32)->Result<(),String>{
     #[cfg(any(windows,target_os="macos"))] {tauri::async_runtime::block_on(app_proxy::helper::run(suffix,parent))}
     #[cfg(not(any(windows,target_os="macos")))] {let _=(suffix,parent);Err("应用代理支持 Windows 和 macOS".into())}
 }
+#[cfg(target_os = "macos")]
+pub fn run_app_proxy_service() -> Result<(), String> {
+    tauri::async_runtime::block_on(app_proxy::macos::service::run())
+}
 mod browser_control;
 mod browser_sites;
+mod claude_cleanup;
 mod claude_probe;
 mod clock_probe;
 mod cloud;
@@ -630,6 +635,8 @@ pub fn run() {
             browser_sites::open_catalog_support,
             browser_sites::open_announcement_link,
             scan_environment,
+            claude_cleanup::preview_claude_cleanup,
+            claude_cleanup::clean_claude_environment,
             check_repair_readiness,
             open_timezone_settings,
             get_timezone_catalog,

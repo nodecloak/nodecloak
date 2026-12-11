@@ -2,15 +2,33 @@
 pub async fn run(suffix: &str, parent: u32) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let _lifecycle = super::macos::security::Lifecycle::new(suffix)?;
-    let result = run_inner(suffix, parent).await;
+    let result = run_inner(
+        suffix,
+        parent,
+        #[cfg(target_os = "macos")]
+        super::macos::security::directory()?,
+    ).await;
     #[cfg(target_os = "macos")]
     if let Err(error) = &result {
         eprintln!("NodeCloak application proxy: {error}");
     }
     result
 }
+#[cfg(target_os = "macos")]
+pub(super) async fn run_registered(
+    suffix: &str,
+    parent: u32,
+    directory: std::path::PathBuf,
+) -> Result<(), String> {
+    run_inner(suffix, parent, directory).await
+}
 #[cfg(any(windows, target_os = "macos"))]
-async fn run_inner(suffix: &str, parent: u32) -> Result<(), String> {
+async fn run_inner(
+    suffix: &str,
+    parent: u32,
+    #[cfg(target_os = "macos")]
+    directory: std::path::PathBuf,
+) -> Result<(), String> {
     use super::{
         config,
         driver::{network, process, security::PrivateCore, transport},
@@ -100,7 +118,11 @@ async fn run_inner(suffix: &str, parent: u32) -> Result<(), String> {
     secrets.push(request.controller_secret.clone());
     secrets.extend(request.wsl.iter().map(|i|i.password.clone()));
     let start = tokio::task::spawn_blocking(move || {
-        let files = PrivateCore::prepare(&worker_cancel)?;
+        let files = PrivateCore::prepare(
+            &worker_cancel,
+            #[cfg(target_os = "macos")]
+            directory,
+        )?;
         network::preflight(&network::snapshot()?, &worker_interface)?;
         core_config["route"]["rules"].as_array_mut().ok_or("应用代理路由无效")?.iter_mut().find(|v|v["outbound"]=="direct"&&v.get("process_path_regex").is_some()).ok_or("应用代理控制程序路由缺失")?["process_path_regex"]
             .as_array_mut()

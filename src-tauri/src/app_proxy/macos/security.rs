@@ -104,8 +104,7 @@ pub struct PrivateCore {
     pub binary: PathBuf,
 }
 impl PrivateCore {
-    pub fn prepare(cancel: &AtomicBool) -> Result<Self, String> {
-        let directory = directory()?;
+    pub fn prepare(cancel: &AtomicBool, directory: PathBuf) -> Result<Self, String> {
         let binary = directory.join("sing-box");
         let core = Self { directory, binary };
         let mut file = OpenOptions::new()

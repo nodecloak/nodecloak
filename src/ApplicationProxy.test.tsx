@@ -42,11 +42,11 @@ it('keeps Stop available after a crash with persistent direct-connection protect
  expect(button('开启应用代理')).toBeUndefined();
  expect(host.textContent).not.toContain('程序仍使用原来的网络连接');
 });
-it('offers Mac application routing with Mac administrator consent rather than Windows instructions',async()=>{
+it('explains one-time background approval for macOS application proxy',async()=>{
  Object.assign(view,{platform:'macos'});
  await act(async()=>root.render(<ApplicationProxy/>));
  expect(button('开启应用代理')!.disabled).toBe(false);
- expect(host.textContent).toContain('macOS 管理员授权');
+ expect(host.textContent).toContain('macOS 14 及以上的正式版只需首次在系统设置中授权');
  expect(host.textContent).not.toContain('Windows 管理员授权');
  expect(host.textContent).not.toContain('仅支持 Windows');
 });

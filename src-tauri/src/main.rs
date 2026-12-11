@@ -5,6 +5,14 @@ fn main() {
     #[cfg(target_os = "linux")]
     unsafe { nodecloak_lib::sanitize_appimage_environment_before_startup(); }
     let args:Vec<String>=std::env::args().collect();
+    #[cfg(target_os = "macos")]
+    if args.len() == 2 && args[1] == "--nodecloak-app-proxy-service" {
+        if let Err(error) = nodecloak_lib::run_app_proxy_service() {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     #[cfg(windows)]
     if args.get(1).is_some_and(|a|a=="--nodecloak-wsl-relay") {
         let result=if args.len()==3{args[2].parse::<u16>().map_err(|_|"WSL 代理端口无效".to_owned()).and_then(nodecloak_lib::run_wsl_proxy_relay)}else{Err("WSL 代理参数无效".into())};
