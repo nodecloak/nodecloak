@@ -29,11 +29,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   linux:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/release-5.2.0-ubuntu' && inputs.source_ref == 'v5.2.0'
     uses: ./.github/workflows/linux.yml
     with:
-      sign_updates: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+      sign_updates: true
+      release_tag: v5.2.0
     secrets: inherit
   desktop:
+    if: github.ref != 'refs/heads/codex/release-5.2.0-ubuntu'
     strategy:
       fail-fast: false
       matrix:

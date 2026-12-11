@@ -4,6 +4,9 @@ on:
     branches: ['codex/ubuntu-502']
   workflow_call:
     inputs:
+      release_tag:
+        type: string
+        default: ''
       sign_updates:
         type: boolean
         default: false
@@ -18,6 +21,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -41,7 +46,7 @@ jobs:
       - name: Build deb and AppImage
         run: node scripts/build-desktop.mjs
         env:
-          RELEASE_TAG: ${{ inputs.sign_updates && github.ref_name || '' }}
+          RELEASE_TAG: ${{ inputs.sign_updates && (inputs.release_tag || github.ref_name) || '' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.sign_updates && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
           APPIMAGE_EXTRACT_AND_RUN: '1'
@@ -49,7 +54,7 @@ jobs:
         run: xvfb-run -a dbus-run-session -- python3 scripts/check-linux-packages.py
       - run: node scripts/collect-release-assets.mjs linux-x64
         env:
-          RELEASE_TAG: ${{ inputs.sign_updates && github.ref_name || '' }}
+          RELEASE_TAG: ${{ inputs.sign_updates && (inputs.release_tag || github.ref_name) || '' }}
       - run: node scripts/collect-release-notices.mjs linux-x64 x86_64-unknown-linux-gnu
       - name: Record build source
         run: |
