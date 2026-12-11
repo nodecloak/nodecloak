@@ -85,6 +85,8 @@ function nodecloakConfigureRegion(config) {
   Services.prefs.setCharPref('intl.locale.requested', config.locale);
   Services.prefs.setBoolPref('intl.regional_prefs.use_os_locales', false);
   if (config.geoUri !== null) {
+    // The network provider can reuse a position from a previous browser run.
+    Services.prefs.setBoolPref('geo.provider.network.debug.requestCache.enabled', false);
     Services.prefs.setCharPref('geo.provider.network.url', config.geoUri);
     Services.prefs.setBoolPref('geo.provider.testing', true);
     Services.prefs.setBoolPref('geo.provider.network.scan', false);

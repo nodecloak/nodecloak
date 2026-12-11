@@ -17,7 +17,8 @@ for(const [platform,name] of Object.entries(names)) {
 // User-facing notices only: no admin features, server internals or build/deployment details.
 const releaseNotes=[
   "电脑环境新增 Claude Code 一键清理。确认后清理调试日志和用量统计缓存，保留登录、设置和会话记录。 / Computer Environment can now clear Claude Code debug logs and its usage statistics cache after confirmation. Sign-in, settings and session history are kept.",
-  "macOS 14 及以上的应用代理只需首次在系统设置中授权，随后启动和停止无需重复输入管理员密码。 / On macOS 14 and later, approve Application Proxy once in System Settings to start and stop it without re-entering an administrator password."
+  "macOS 14 及以上的应用代理只需首次在系统设置中授权，随后启动和停止无需重复输入管理员密码。 / On macOS 14 and later, approve Application Proxy once in System Settings to start and stop it without re-entering an administrator password.",
+  "修复 Firefox 副本切换定位后仍显示上一次坐标的问题。 / Fixed Firefox profiles reporting the previous coordinates after a location change."
 ];
 const manifest={version,notes:releaseNotes.map(note=>`- ${note}`).join('\n'),pub_date:new Date().toISOString(),platforms};
 fs.writeFileSync(path.join(directory,'latest.json'),JSON.stringify(manifest,null,2)+'\n');

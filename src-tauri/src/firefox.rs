@@ -53,10 +53,6 @@ fn allowed(key: &str) -> bool {
         "permissions.default.desktop-notification",
         "permissions.default.geo",
         "geo.enabled",
-        "geo.provider.network.url",
-        "geo.provider.testing",
-        "geo.provider.network.scan",
-        "geo.provider.network.timeToWaitBeforeSending",
         "permissions.default.camera",
         "permissions.default.microphone",
         "permissions.default.image",
@@ -79,6 +75,7 @@ fn allowed(key: &str) -> bool {
         "dom.file.createInChild",
     ]
     .contains(&key)
+        || GEO_FIELDS.contains(&key)
         || ["fonts", "language", "webrtc", "dns", "tracking", "startup"]
             .iter()
             .any(|id| fields(id).unwrap().iter().any(|(k, _)| *k == key))
@@ -142,11 +139,13 @@ pub fn snapshot(profile: &Path, key: &str) -> Result<Value, String> {
         json!({"user":value_in(&document(&profile.join("user.js"))?,key)?, "runtime":value_in(&document(&profile.join("prefs.js"))?,key)?}),
     )
 }
-const GEO_FIELDS: [&str; 4] = [
+const LEGACY_GEO_FIELD_COUNT: usize = 4;
+const GEO_FIELDS: [&str; 5] = [
     "geo.provider.network.url",
     "geo.provider.testing",
     "geo.provider.network.scan",
     "geo.provider.network.timeToWaitBeforeSending",
+    "geo.provider.network.debug.requestCache.enabled",
 ];
 /// Reserve originals before native runtime configuration for an IP-selected
 /// position. Do not publish placeholder coordinates while lookup is pending.
@@ -257,7 +256,7 @@ pub fn prepare_geolocation(
         let values: Vec<(String, Value)> =
             serde_json::from_slice(&fs::read(&backup).map_err(|e| e.to_string())?)
                 .map_err(|_| "Firefox 定位设置备份无效")?;
-        if values.len() != GEO_FIELDS.len()
+        if !(LEGACY_GEO_FIELD_COUNT..=GEO_FIELDS.len()).contains(&values.len())
             || values
                 .iter()
                 .zip(GEO_FIELDS)
@@ -290,10 +289,18 @@ pub fn prepare_geolocation(
         {
             return Err("Firefox 定位坐标无效".into());
         }
-        if original.is_none() {
+        let backup_values = match original {
+            None => Some(current.clone()),
+            Some(mut values) if values.len() == LEGACY_GEO_FIELD_COUNT => {
+                values.push(current[LEGACY_GEO_FIELD_COUNT].clone());
+                Some(values)
+            }
+            _ => None,
+        };
+        if let Some(values) = backup_values {
             crate::engine::atomic_write(
                 &backup,
-                &serde_json::to_vec(&current).map_err(|e| e.to_string())?,
+                &serde_json::to_vec(&values).map_err(|e| e.to_string())?,
             )?;
         }
         let uri = format!(
@@ -301,7 +308,7 @@ pub fn prepare_geolocation(
             base64::engine::general_purpose::STANDARD
                 .encode(json!({"location":{"lat":lat,"lng":lng},"accuracy":accuracy}).to_string())
         );
-        [json!(uri), json!(true), json!(false), json!(100)]
+        [json!(uri), json!(true), json!(false), json!(100), json!(false)]
             .into_iter()
             .map(|value| json!({"user":value,"runtime":value}))
             .collect::<Vec<_>>()
@@ -445,6 +452,10 @@ mod tests {
         region.latitude = Some(35.68);
         region.longitude = Some(139.69);
         prepare_geolocation(p, Some(&region)).unwrap();
+        assert_eq!(
+            snapshot(p, "geo.provider.network.debug.requestCache.enabled").unwrap(),
+            json!({"user":false,"runtime":false})
+        );
         let snapshot = snapshot(p, GEO_FIELDS[0]).unwrap();
         let uri = snapshot["user"].as_str().unwrap();
         let payload: Value = serde_json::from_slice(
@@ -466,6 +477,21 @@ mod tests {
             "login data"
         );
         assert!(!p.join("nodecloak-geolocation-original.json").exists());
+    }
+    #[test]
+    fn native_geolocation_upgrades_a_four_field_backup_without_losing_the_cache_preference() {
+        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let p = dir.path();
+        let key = "geo.provider.network.debug.requestCache.enabled";
+        fs::write(p.join("user.js"), format!("user_pref(\"{key}\", true);\n")).unwrap();
+        let backup = GEO_FIELDS[..4].iter().map(|key| (*key, json!({"user":null,"runtime":null}))).collect::<Vec<_>>();
+        fs::write(p.join("nodecloak-geolocation-original.json"), serde_json::to_vec(&backup).unwrap()).unwrap();
+        let mut region = crate::regional::initial(&crate::profiles::Preferences::default()).unwrap();
+        region.latitude = Some(35.68);
+        region.longitude = Some(139.69);
+        prepare_geolocation(p, Some(&region)).unwrap();
+        prepare_geolocation(p, None).unwrap();
+        assert_eq!(snapshot(p, key).unwrap(), json!({"user":true,"runtime":null}));
     }
     #[test]
     fn native_geolocation_rejects_tampered_backups_without_changing_preferences() {

@@ -24,7 +24,7 @@ test('missing native region APIs fail before preference mutation or fake JS prop
  assert.equal(Object.hasOwn(bc,'languageOverride'),false);
 });
 test('new popup contexts receive native region before their embedder exists',()=>{
- const observers=new Map();const sized={};
+ const observers=new Map();const prefs=new Map();const sized={};
  class NativeContext {
    isContent=true;parent=null;isDiscarded=false;_language='';_timezone='';_dppx=0;
    get languageOverride(){return this._language;}set languageOverride(v){this._language=v;}
@@ -34,10 +34,14 @@ test('new popup contexts receive native region before their embedder exists',()=
  const browser={browsingContext:new NativeContext(),style:{setProperty:(k,v)=>sized[k]=v},ownerDocument:{synchronouslyUpdateRemoteBrowserDimensions(){}}};
  browser.browsingContext.embedderElement=browser;
  const win={gBrowserInit:{delayedStartupFinished:true,uriToLoadPromise:'about:blank'},gBrowser:{browsers:[browser],tabContainer:{addEventListener(){}}},addEventListener(){}};
- const context=vm.createContext({Services:{prefs:{setCharPref(){},setBoolPref(){}},
+ const setPref=(key,value)=>prefs.set(key,value);
+ const context=vm.createContext({Services:{prefs:{setCharPref:setPref,setBoolPref:setPref,setIntPref:setPref},
    obs:{addObserver:(o,t)=>observers.set(t,o)},wm:{getMostRecentWindow:()=>win,getEnumerator:()=>[win]}}});
  vm.runInContext(source,context);
- assert.equal(context.nodecloakConfigureRegion({language:'de-DE,de',locale:'de-DE',timezone:'America/Los_Angeles',geoUri:null,width:1000,height:700}),'configured');
+ const geoUri='data:application/json;base64,e30=';
+ assert.equal(context.nodecloakConfigureRegion({language:'de-DE,de',locale:'de-DE',timezone:'America/Los_Angeles',geoUri,width:1000,height:700}),'configured');
+ assert.equal(prefs.get('geo.provider.network.debug.requestCache.enabled'),false);
+ assert.equal(prefs.get('geo.provider.network.url'),geoUri);
  const popup=new NativeContext();popup.embedderElement=null;
  observers.get('browsing-context-attached').observe(popup);
  assert.equal(popup.timezoneOverride,'America/Los_Angeles');
