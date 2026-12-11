@@ -76,6 +76,17 @@ jobs:
                   shutil.copy2(package, assets)
               shutil.copytree(folder / "release-notices", notices, dirs_exist_ok=True)
               print(f"{arch}: verified exact released source")
+          for kind in ["setup", "portable"]:
+              with (assets / f"NodeCloak_5.2.0_windows_x64_{kind}.exe").open("rb") as package:
+                  dos = package.read(64)
+                  assert dos[:2] == b"MZ"
+                  package.seek(struct.unpack_from("<I", dos, 60)[0])
+                  header = package.read(24 + 152)
+                  assert header[:4] == b"PE\0\0"
+                  magic = struct.unpack_from("<H", header, 24)[0]
+                  directory_start = {0x10B: 96, 0x20B: 112}[magic]
+                  assert struct.unpack_from("<II", header, 24 + directory_start + 4 * 8) == (0, 0)
+              print(f"Windows {kind}: no Authenticode certificate table")
           report = json.loads((candidates / "nodecloak-linux-x64/linux-package-verification.json").read_text())
           assert report["version"] == "5.2.0" and set(report["packages"]) == {"deb", "AppImage"}
           assert all(all(checks.values()) for checks in report["packages"].values())
