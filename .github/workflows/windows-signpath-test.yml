@@ -9,6 +9,8 @@ jobs:
     if: github.repository == 'nodecloak/nodecloak' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 180
+    env:
+      TEST_CERT_THUMBPRINT: 897A63C779308F41C7BB3CFE0A11098FCB73A508
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,7 +20,7 @@ jobs:
           node-version: 24
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
-      - run: node scripts/tauri.mjs build --no-bundle --config src-tauri/tauri.ci.json
+      - run: node scripts/build-desktop.mjs
       - uses: actions/upload-artifact@v4
         id: portable
         with:
@@ -39,15 +41,17 @@ jobs:
       - name: Package the signed executable
         run: |
           $signature = Get-AuthenticodeSignature signed-portable/nodecloak.exe
-          if (!$signature.SignerCertificate -or $signature.Status -notin 'Valid','NotTrusted','UnknownError') {
+          if ($signature.SignerCertificate.Thumbprint -ne $env:TEST_CERT_THUMBPRINT -or
+              $signature.Status -notin 'Valid','NotTrusted','UnknownError') {
             throw "Portable signature check failed: $($signature.Status)"
           }
           Copy-Item signed-portable/nodecloak.exe src-tauri/target/release/nodecloak.exe -Force
-          node scripts/tauri.mjs bundle --bundles nsis --config src-tauri/tauri.ci.json
+          # Running Tauri bundle again modifies the executable after signing.
+          Push-Location src-tauri/target/release/nsis/x64
+          & "$env:LOCALAPPDATA/tauri/NSIS/makensis.exe" /V2 /INPUTCHARSET UTF8 installer.nsi
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
-          if ($setup.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
-          Copy-Item $setup[0].FullName setup.exe
+          Pop-Location
+          Copy-Item src-tauri/target/release/nsis/x64/nsis-output.exe setup.exe
       - uses: actions/upload-artifact@v4
         id: installer
         with:
