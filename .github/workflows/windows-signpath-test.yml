@@ -19,6 +19,9 @@ jobs:
         with:
           node-version: 24
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
       - run: npm ci
       - run: node scripts/build-desktop.mjs
       - uses: actions/upload-artifact@v4
@@ -27,6 +30,13 @@ jobs:
           name: unsigned-portable-${{ github.run_attempt }}
           path: src-tauri/target/release/nodecloak.exe
           if-no-files-found: error
+      - name: Check GitHub artifact availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.portable.outputs.artifact-id }}
+        run: |
+          Start-Sleep -Seconds 10
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID" --jq .name
       - uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -58,6 +68,13 @@ jobs:
           name: unsigned-installer-${{ github.run_attempt }}
           path: setup.exe
           if-no-files-found: error
+      - name: Check installer availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.installer.outputs.artifact-id }}
+        run: |
+          Start-Sleep -Seconds 10
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID" --jq .name
       - uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
