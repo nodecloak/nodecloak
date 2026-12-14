@@ -1,0 +1,90 @@
+name: Windows SignPath test
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sign:
+    if: github.repository == 'nodecloak/nodecloak' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: node scripts/tauri.mjs build --no-bundle --config src-tauri/tauri.ci.json
+      - uses: actions/upload-artifact@v4
+        id: portable
+        with:
+          name: unsigned-portable-${{ github.run_attempt }}
+          path: src-tauri/target/release/nodecloak.exe
+          if-no-files-found: error
+      - uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 0c8fa897-38a9-430c-95e3-6b5c75e79a67
+          project-slug: nodecloak
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: windows-portable
+          github-artifact-id: ${{ steps.portable.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-portable
+      - name: Package the signed executable
+        run: |
+          $signature = Get-AuthenticodeSignature signed-portable/nodecloak.exe
+          if (!$signature.SignerCertificate -or $signature.Status -notin 'Valid','NotTrusted','UnknownError') {
+            throw "Portable signature check failed: $($signature.Status)"
+          }
+          Copy-Item signed-portable/nodecloak.exe src-tauri/target/release/nodecloak.exe -Force
+          node scripts/tauri.mjs bundle --bundles nsis --config src-tauri/tauri.ci.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
+          Copy-Item $setup[0].FullName setup.exe
+      - uses: actions/upload-artifact@v4
+        id: installer
+        with:
+          name: unsigned-installer-${{ github.run_attempt }}
+          path: setup.exe
+          if-no-files-found: error
+      - uses: SignPath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: 0c8fa897-38a9-430c-95e3-6b5c75e79a67
+          project-slug: nodecloak
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: windows-installer
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installer
+      - name: Verify test signatures and embedded executable
+        run: |
+          $portable = Get-AuthenticodeSignature signed-portable/nodecloak.exe
+          $installer = Get-AuthenticodeSignature signed-installer/setup.exe
+          if (!$installer.SignerCertificate -or $installer.Status -notin 'Valid','NotTrusted','UnknownError' -or
+              $installer.SignerCertificate.Thumbprint -ne $portable.SignerCertificate.Thumbprint) {
+            throw "Installer signature check failed: $($installer.Status)"
+          }
+          7z x signed-installer/setup.exe -oextracted -y
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $embedded = @(Get-ChildItem extracted -Recurse -File -Filter nodecloak.exe)
+          if ($embedded.Count -ne 1 -or
+              (Get-FileHash $embedded[0].FullName).Hash -ne (Get-FileHash signed-portable/nodecloak.exe).Hash) {
+            throw 'Embedded executable differs from signed portable'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-only-${{ github.run_attempt }}
+          path: |
+            signed-portable/nodecloak.exe
+            signed-installer/setup.exe
+          retention-days: 3
+          if-no-files-found: error
