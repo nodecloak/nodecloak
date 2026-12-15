@@ -21,6 +21,7 @@
 <p align="center">
   <a href="https://github.com/nodecloak/nodecloak/releases/latest">下载</a> ·
   <a href="#快速上手">快速上手</a> ·
+  <a href="#sponsors">Sponsors</a> ·
   <a href="#文档">文档</a> ·
   <a href="https://nodecloak.com">官网</a> ·
   <a href="https://github.com/nodecloak/nodecloak/issues">反馈问题</a> ·
@@ -36,6 +37,15 @@
 这里的「副本」是一份独立的浏览器配置，不需要再安装一整套浏览器。NodeCloak 使用电脑上已有的 **Chrome、Edge 或 Firefox**。
 
 如果你还想让 **Codex、ChatGPT、Claude 或其他桌面程序**分别使用指定节点，可以使用独立的「应用代理」功能。
+
+## Sponsors
+
+<details open>
+<summary>赞助 NodeCloak（点击收起或展开）</summary>
+
+感谢每一位支持 NodeCloak 持续开发和维护的朋友。如果你或你的团队希望赞助项目，欢迎通过 [Telegram](https://t.me/nodecloak_official) 或 [邮件](mailto:admin@nodecloak.com) 联系我们。
+
+</details>
 
 ## 能做什么？
 
