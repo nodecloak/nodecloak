@@ -43,6 +43,8 @@
 <details open>
 <summary>赞助 NodeCloak（点击收起或展开）</summary>
 
+**[ForZTN](https://sponsorship.forztn.com/github.com/nodecloak/nodecloak)**
+
 感谢每一位支持 NodeCloak 持续开发和维护的朋友。如果你或你的团队希望赞助项目，欢迎通过 [Telegram](https://t.me/nodecloak_official) 或 [邮件](mailto:admin@nodecloak.com) 联系我们。
 
 </details>
@@ -200,5 +202,3 @@ node scripts/build-desktop.mjs
 [LINUX DO — 新的理想型社区](https://linux.do/)
 
 [NodeLoc — 自由、平等、友好、开放、有趣的交流社区](https://www.nodeloc.com/)
-
-[ForZTN](https://sponsorship.forztn.com/github.com/nodecloak/nodecloak)
