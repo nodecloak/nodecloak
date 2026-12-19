@@ -45,7 +45,11 @@
 
 <table>
   <tr>
-    <td align="center" width="100"><a href="https://sponsorship.forztn.com/github.com/nodecloak/nodecloak"><img src="docs/sponsors/forztn.jpg" width="72" height="72" alt="双鸭山教育基金会"></a></td>
+    <td align="center" width="160"><a href="https://proxylane.dev/go/nodecloak-gh"><img src="docs/sponsors/proxylane.png" width="144" alt="ProxyLane"></a></td>
+    <td valign="middle">感谢 <a href="https://proxylane.dev/go/nodecloak-gh"><strong>ProxyLane</strong></a> 赞助本项目！ProxyLane 提供的住宅代理支持 HTTP 和 SOCKS5，可按国家和城市为每个浏览器副本选择住宅 IP。NodeCloak 用户首单使用优惠码 <strong>NODECLOAK30</strong> 享 <strong>7 折</strong>。</td>
+  </tr>
+  <tr>
+    <td align="center" width="160"><a href="https://sponsorship.forztn.com/github.com/nodecloak/nodecloak"><img src="docs/sponsors/forztn.jpg" width="72" height="72" alt="双鸭山教育基金会"></a></td>
     <td valign="middle"><a href="https://sponsorship.forztn.com/github.com/nodecloak/nodecloak"><strong>双鸭山教育基金会</strong></a></td>
   </tr>
 </table>
