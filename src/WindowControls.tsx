@@ -4,10 +4,17 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Copy, Minus, Square, X } from 'lucide-react';
 import { native } from './bridge';
 
+export function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform || navigator.userAgent || '';
+  return /mac/i.test(platform);
+}
+
 export default function WindowControls({ onError }: { onError: (message: string) => void }) {
+  const macOS = isMacPlatform();
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
-    if (!native) return;
+    if (!native || macOS) return;
     const window = getCurrentWindow();
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -19,7 +26,9 @@ export default function WindowControls({ onError }: { onError: (message: string)
       if (disposed) stop(); else unlisten = stop;
     }).catch(() => {});
     return () => { disposed = true; unlisten?.(); };
-  }, []);
+  }, [macOS]);
+
+  if (macOS) return null;
 
   async function perform(action: 'minimize' | 'toggleMaximize' | 'close') {
     if (!native) return;

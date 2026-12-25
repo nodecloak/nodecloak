@@ -678,12 +678,39 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
+                #[cfg(target_os = "macos")]
+                if window.is_fullscreen().unwrap_or(false) {
+                    let _ = window.set_fullscreen(false);
+                    let win = window.clone();
+                    tauri::async_runtime::spawn(async move {
+                        for _ in 0..30 {
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                            if !win.is_fullscreen().unwrap_or(false) {
+                                break;
+                            }
+                        }
+                        let _ = win.hide();
+                    });
+                    return;
+                }
                 let _ = window.hide();
             }
         })
         .build(tauri::generate_context!())
         .expect("Failed to start NodeCloak")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = event
+            {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            }
             if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
                 if code.is_none() {
                     api.prevent_exit();

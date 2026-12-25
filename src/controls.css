@@ -489,6 +489,9 @@ details>summary { border-radius: 8px; padding: 8px; font-size: 13px; }
 .window-controls button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); flex-shrink: 0; }
 .window-controls button:hover:not(:disabled) { background: var(--control-bg); color: var(--text); }
 .window-controls .window-close:hover:not(:disabled) { background: var(--warning-bg); color: var(--warning-text); border-color: var(--warning-border); }
+.app-shell.platform-macos .sidebar { padding-top: 46px; }
+.app-shell.platform-macos.window-fullscreen .sidebar { padding-top: 28px; }
+.macos-drag-strip { position: absolute; inset: 0 0 auto 0; height: 38px; z-index: 1; }
 @media (max-width: 1120px) {
   .topbar-right { gap: 8px; }
   .window-controls { padding-left: 8px; }
