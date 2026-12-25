@@ -13,7 +13,8 @@ import {Network} from 'lucide-react';
 import {PlugZap,Cloud} from 'lucide-react';
 import {useCloudAccount,AccountButton,AccountDialog,CloudSettings} from './AccountWorkspace';
 import {isSyncRecoveryError} from './cloud';
-import WindowControls from './WindowControls';
+import WindowControls, { isMacPlatform } from './WindowControls';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import TerminalWorkspace from './TerminalWorkspace';
 import {useLanguage} from './LanguageControl';
 import BrowserProfiles from './BrowserProfiles';
@@ -78,6 +79,22 @@ export default function App() {
   useEffect(()=>{if(cloud.panel==='sync'){setPage('sync');cloud.setPanel(null);}},[cloud.panel]);
   useEffect(()=>{if(page!=='sync')setSyncTarget(undefined);},[page]);
   const [mcpPending,setMcpPending]=useState(false);
+  const macNative = native && isMacPlatform();
+  const [windowFullscreen, setWindowFullscreen] = useState(false);
+  useEffect(() => {
+    if (!macNative) return;
+    const win = getCurrentWindow();
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const sync = () => void win.isFullscreen().then(value => {
+      if (!disposed) setWindowFullscreen(value);
+    }).catch(() => {});
+    sync();
+    void win.onResized(sync).then(stop => {
+      if (disposed) stop(); else unlisten = stop;
+    }).catch(() => {});
+    return () => { disposed = true; unlisten?.(); };
+  }, [macNative]);
   useEffect(()=>{if(!native)return;let disposed=false;let off:(()=>void)|undefined;void listen<{pending:number}>('mcp-approval',event=>setMcpPending(event.payload.pending>0)).then(fn=>{if(disposed)fn();else off=fn;});return()=>{disposed=true;off?.();};},[]);
   useEffect(()=>{if((page==='account'||page==='devices')&&!cloud.status.account)setPage('profiles');},[page,cloud.status.account?.id]);
   const [activeProfile,setActiveProfileState]=useState<BrowserProfile|null>(null);
@@ -283,8 +300,9 @@ export default function App() {
     </div>;
   }
 
-  return <div className="app-shell">
+  return <div className={`app-shell${macNative ? ' platform-macos' : ''}${windowFullscreen ? ' window-fullscreen' : ''}`}>
     <aside className="sidebar">
+      {macNative && <div className="macos-drag-strip" data-tauri-drag-region />}
       <div className="brand" data-tauri-drag-region="deep"><Mark /><span><span className="brand-node">Node</span><b>Cloak</b><small>BROWSER WORKSPACE</small></span></div>
       <span className="sidebar-label">{t("工作空间")}</span>
       <nav aria-label={t("主导航")}>{nav.map(({ id, title, icon: Icon }) => <button key={id} className={`nav-item ${page === id ? 'active' : ''}`} disabled={!!busy} onClick={() => void navigate(id)}><Icon size={18} strokeWidth={1.7} /><span>{t(title)}</span>{id==='appProxy'&&<ApplicationProxyIndicator/>}{id==='sync'&&!!cloud.status.conflicts?.length&&<span className="nav-count">{new Set(cloud.status.conflicts.map(c=>c.localId)).size}</span>}{id==='sharing'&&sharing.data.received.some(s=>effectiveShareStatus(s)==='pending')&&<span className="nav-count">{sharing.data.received.filter(s=>effectiveShareStatus(s)==='pending').length}</span>}{id === 'overview' && warnings.length > 0 && <span className="nav-count">{warnings.length}</span>}{id === 'history' && history.filter(r => r.status === 'applied').length > 0 && <span className="nav-history-dot" />}</button>)}</nav>

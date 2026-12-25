@@ -1,17 +1,38 @@
 // Runs in Firefox's parent chrome context only, never in website documents.
+function nodecloakValidSessionWindow(win) {
+  return Boolean(win && !win.isPrivate && Array.isArray(win.tabs) && win.tabs.length &&
+    !win.tabs.some(tab => !Array.isArray(tab.entries) || !tab.entries.length));
+}
+
+function nodecloakNormalizeSavedSession(value) {
+  if (!value || !Array.isArray(value.windows)) return null;
+  if (value.windows.length) {
+    return value.windows.every(nodecloakValidSessionWindow) ? value : null;
+  }
+  // On macOS, closing all Firefox windows before quitting leaves `windows` empty
+  // and moves the closed window(s) into `_closedWindows`.
+  if (!Array.isArray(value._closedWindows) || !value._closedWindows.length) return null;
+  const closed = value._closedWindows.filter(nodecloakValidSessionWindow);
+  if (!closed.length) return null;
+  const chosen = closed.find(win => win.tabs.some(tab =>
+    tab.entries.some(entry => typeof entry.url === 'string' && entry.url && entry.url !== 'about:blank')
+  )) || closed[0];
+  const {closedAt: _closedAt, closedId: _closedId, title: _title, ...rest} = chosen;
+  return {...value, windows: [{...rest, busy: false}], selectedWindow: 1};
+}
+
 function nodecloakPrepareSavedSession(snapshotPaths, receiptPath, token) {
   const state = globalThis[Symbol.for('nodecloak.saved-session')] = {status:'pending',receiptPath,token};
   (async () => {
     for (const path of snapshotPaths) {
       try {
         const value = await IOUtils.readJSON(path, {decompress:true, decrypt:'sessionstore'});
-        if (!value || !Array.isArray(value.windows) || !value.windows.length ||
-            value.windows.some(win => win.isPrivate || !Array.isArray(win.tabs) || !win.tabs.length ||
-              win.tabs.some(tab => !Array.isArray(tab.entries) || !tab.entries.length))) continue;
+        const normalized = nodecloakNormalizeSavedSession(value);
+        if (!normalized) continue;
         const {SessionStore}=nodecloakSessionModule('SessionStore');
         if(typeof SessionStore.isFormatVersionCompatible==='function' &&
-           !SessionStore.isFormatVersionCompatible(value.version||['sessionrestore',0])) continue;
-        state.data = value; state.status = 'ready'; return;
+           !SessionStore.isFormatVersionCompatible(normalized.version||['sessionrestore',0])) continue;
+        state.data = normalized; state.status = 'ready'; return;
       } catch {}
     }
     state.status = 'failed';
