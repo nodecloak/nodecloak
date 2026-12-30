@@ -1,0 +1,22 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "NodeCloak · Browser workspace",
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 16,
+          "y": 20
+        },
+        "width": 1220,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 660,
+        "backgroundColor": "#11151B"
+      }
+    ]
+  }
+}

@@ -43,9 +43,29 @@ test('tries native backups and supports legacy module paths',async()=>{
  const {context,prepare,settle}=fixture(native,{legacy:true});await prepare(['corrupt','snapshot']);assert.equal(context.nodecloakSavedSessionStatus(),'ready');context.nodecloakRestoreSavedSession();await settle();assert.equal(context.nodecloakSavedSessionStatus(),'restored');
 });
 test('invalid or private session state cannot overwrite the current browser',async()=>{
- for(const data of [{windows:[]},{windows:[{isPrivate:true,tabs:[{}]}]},{windows:[{tabs:[]}]},{...native,version:['sessionrestore',999]}]){
+ for(const data of [{windows:[]},{windows:[],_closedWindows:[{isPrivate:true,tabs:[{entries:[{url:'https://private.invalid/'}]}]}]},{windows:[{isPrivate:true,tabs:[{}]}]},{windows:[{tabs:[]}]},{...native,version:['sessionrestore',999]}]){
   const {context,restored,writes,prepare}=fixture(data);await prepare();
   assert.equal(context.nodecloakSavedSessionStatus(),'failed');assert.throws(()=>context.nodecloakRestoreSavedSession(),/SESSION_NOT_READY/);
   assert.equal(restored.length,0);assert.equal(writes.length,0);
  }
+});
+test('recovers the latest non-blank closed window when macOS Firefox exited with windows empty',async()=>{
+ const closedOnly={
+  version:['sessionrestore',1],
+  cookies:native.cookies,
+  windows:[],
+  selectedWindow:0,
+  _closedWindows:[
+   {tabs:[{entries:[{url:'about:blank'}]}],selected:1,closedAt:2,closedId:2,title:'Blank'},
+   {...native.windows[0],closedAt:1,closedId:1,title:'Example'}
+  ]
+ };
+ const {context,restored,cookies,prepare,settle}=fixture(closedOnly);
+ await prepare();
+ assert.equal(context.nodecloakSavedSessionStatus(),'ready');
+ assert.equal(context.nodecloakRestoreSavedSession(),'restoring');
+ await settle();
+ assert.equal(context.nodecloakSavedSessionStatus(),'restored');
+ assert.deepEqual(restored,[{tab:native.windows[0].tabs[0]}]);
+ assert.deepEqual(cookies,native.cookies);
 });
